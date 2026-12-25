@@ -321,7 +321,7 @@ export class App {
 
   private openOperator(): void {
     if (this.mode !== 'attract') this.showAttract();
-    openOperator($<HTMLDialogElement>('operator'), this.health, this.board);
+    openOperator($<HTMLDialogElement>('operator'), this.health, this.board, this.options.map);
   }
 
   /** Any surprise ends in a fresh start screen, not a frozen booth. Scores are already saved. */

@@ -1,9 +1,12 @@
 import type { Health } from '../core/health';
 import type { Leaderboard } from '../core/leaderboard';
+import { MAPS } from '../core/maps';
+import type { GameMap } from '../core/map';
 import { el } from './panel';
+import { saveMapChoice } from './mapPreference';
 
 /** Behind a long press on the logo: booth numbers, score export and a guarded reset. */
-export function openOperator(dialog: HTMLDialogElement, health: Health, board: Leaderboard): void {
+export function openOperator(dialog: HTMLDialogElement, health: Health, board: Leaderboard, selectedMap: GameMap): void {
   const row = (name: string, value: string) => el('div', {}, el('dt', {}, name), el('dd', {}, value));
   const now = Date.now();
   let armed = false;
@@ -20,8 +23,22 @@ export function openOperator(dialog: HTMLDialogElement, health: Health, board: L
     clear.textContent = 'Scores cleared';
   };
 
+  const mapSelect = el(
+    'select',
+    {
+      ariaLabel: 'Map',
+      onchange: () => {
+        saveMapChoice(mapSelect.value);
+        location.reload();
+      },
+    },
+    ...MAPS.map((map) => el('option', { value: map.id }, map.name)),
+  );
+  mapSelect.value = selectedMap.id;
+
   dialog.replaceChildren(
     el('h2', {}, 'Booth panel'),
+    el('label', { className: 'map-choice' }, el('span', {}, 'Map'), mapSelect),
     el(
       'dl',
       { className: 'health' },

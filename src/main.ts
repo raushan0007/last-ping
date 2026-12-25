@@ -1,12 +1,12 @@
 import './style.css';
-import { mapById } from './core/maps';
 import { App } from './ui/app';
+import { startupMap } from './ui/mapPreference';
 
-// ?seed=finals gives every player the same waves. ?map=skydock picks a map.
+// ?seed=finals gives every player the same waves. ?map=skydock picks a map over the saved choice.
 const query = new URLSearchParams(location.search);
 const soak = query.has('soak');
 const app = new App({
-  map: mapById(query.get('map')),
+  map: startupMap(query.get('map'), query.has('map')),
   eventSeed: query.get('seed'),
   speed: soak ? Math.max(1, Math.min(40, Number(query.get('soak')) || 1)) : 1,
 });
