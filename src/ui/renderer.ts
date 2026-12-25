@@ -19,6 +19,8 @@ export interface Scene {
   readonly review: Insights | null;
   /** Pointer of the demo player. */
   readonly ghost: Vec | null;
+  /** Keyboard or gamepad cursor, in map metres. */
+  readonly cursor: Vec | null;
   readonly seconds: number;
 }
 
@@ -84,7 +86,7 @@ export class Renderer {
     return { x: this.square.x + q.x * scale, y: this.square.y + q.y * scale };
   }
 
-  draw({ session, review, ghost, seconds }: Scene): void {
+  draw({ session, review, ghost, cursor, seconds }: Scene): void {
     const { ctx } = this;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.sky.drawBackground(ctx, this.width, this.height, this.calm.matches ? 0 : seconds);
@@ -105,6 +107,7 @@ export class Renderer {
     }
     if (session.phase === 'reveal') this.drawReveal(session);
     this.drawClouds(session);
+    if (cursor) this.drawCursor(this.toScreen(cursor, turned));
     if (ghost && session.phase === 'answer') this.drawGhost(this.toScreen(ghost, turned));
   }
 
@@ -184,6 +187,29 @@ export class Renderer {
     ctx.moveTo(at.x + scale * 1.2, at.y);
     ctx.lineTo(at.x + scale * 3.8, at.y);
     ctx.stroke();
+  }
+
+  private drawCursor(at: Vec): void {
+    const { ctx, scale } = this;
+    ctx.save();
+    ctx.strokeStyle = COLOR.ink;
+    ctx.fillStyle = COLOR.gold;
+    ctx.lineWidth = Math.max(2, scale * 0.65);
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, scale * 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(at.x - scale * 4.2, at.y);
+    ctx.lineTo(at.x - scale * 1.8, at.y);
+    ctx.moveTo(at.x + scale * 1.8, at.y);
+    ctx.lineTo(at.x + scale * 4.2, at.y);
+    ctx.moveTo(at.x, at.y - scale * 4.2);
+    ctx.lineTo(at.x, at.y - scale * 1.8);
+    ctx.moveTo(at.x, at.y + scale * 1.8);
+    ctx.lineTo(at.x, at.y + scale * 4.2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawReveal(session: Session): void {

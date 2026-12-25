@@ -1,4 +1,5 @@
 import { Bot, SKILLS } from '../core/bot';
+import { createCursor, moveCursor, type Cursor } from '../core/cursor';
 import type { Vec } from '../core/geometry';
 import { Health } from '../core/health';
 import { analyse, type Insights } from '../core/insights';
@@ -42,6 +43,12 @@ export class App {
   private readonly stage = $('stage');
   private bot: Bot | null = null;
   private ghost: Vec | null = null;
+  private cursor: Cursor = createCursor({ x: 50, y: 50 });
+  private cursorVisible = false;
+  private readonly heldKeys = new Set<string>();
+  private previousSouth = false;
+  private navigationDirection: Vec = { x: 0, y: 0 };
+  private navigationRepeatMs = 0;
   private play: PlayPanel | null = null;
   private tag: TagPanel | null = null;
   private review: Insights | null = null;
@@ -77,6 +84,7 @@ export class App {
   start(): void {
     this.sound.unlock();
     this.setMode('play');
+    this.cursor = createCursor({ x: 50, y: 50 });
     this.session = this.newSession();
     this.play = playPanel(() => this.leave());
     this.panel.replaceChildren(...this.play.nodes);
@@ -140,6 +148,10 @@ export class App {
     this.ghost = null;
     this.play = null;
     this.tag = null;
+    this.cursorVisible = false;
+    this.heldKeys.clear();
+    this.navigationDirection = { x: 0, y: 0 };
+    this.navigationRepeatMs = 0;
     if (mode === 'attract' || mode === 'play') {
       this.review = null;
       this.entry = null;
@@ -179,6 +191,7 @@ export class App {
   };
 
   private step(delta: number): void {
+    this.updateControls(delta);
     // Fast-forward in small steps, so that a fast test plays the same rules.
     for (let left = delta * this.options.speed; left > 0; left -= 50) this.advance(Math.min(50, left));
     this.gameTime += delta;
@@ -188,6 +201,7 @@ export class App {
       session: this.session,
       review: this.mode === 'tag' || this.mode === 'result' ? this.review : null,
       ghost: this.ghost,
+      cursor: this.mode === 'play' && this.cursorVisible ? this.cursor.position : null,
       seconds: this.gameTime / 1000,
     });
   }
@@ -220,6 +234,133 @@ export class App {
     if (session.phase !== 'watch') return;
     const reds = session.enemies.length;
     if (this.pings < reds && session.elapsed >= this.pings * 110) this.sound.ping(this.pings++);
+  }
+
+  private updateControls(delta: number): void {
+    const gamepad = Array.from(navigator.getGamepads()).find((pad) => pad?.connected) ?? null;
+    const axis = (index: number) => {
+      const value = gamepad?.axes[index] ?? 0;
+      return Math.abs(value) >= 0.25 ? value : 0;
+    };
+    const button = (index: number) => gamepad?.buttons[index]?.pressed ?? false;
+    const direction = {
+      x:
+        (this.heldKeys.has('ArrowRight') ? 1 : 0) -
+        (this.heldKeys.has('ArrowLeft') ? 1 : 0) +
+        axis(0),
+      y:
+        (this.heldKeys.has('ArrowDown') ? 1 : 0) -
+        (this.heldKeys.has('ArrowUp') ? 1 : 0) +
+        axis(1),
+    };
+    const dpad = {
+      x: (button(15) ? 1 : 0) - (button(14) ? 1 : 0),
+      y: (button(13) ? 1 : 0) - (button(12) ? 1 : 0),
+    };
+    const south = button(0);
+    if (south && !this.previousSouth) {
+      if (this.mode === 'result') this.idleMs = RESULT_MS;
+      if (this.mode === 'tag') this.idleMs = TAG_MS;
+      this.activateFocusedControl();
+    }
+    this.previousSouth = south;
+
+    if (this.mode === 'play') {
+      if (direction.x !== 0 || direction.y !== 0) this.cursorVisible = true;
+      this.cursor = moveCursor(this.cursor, direction, delta, this.options.map.size, this.session.swapped);
+      this.navigateWhileHeld(dpad, delta);
+      return;
+    }
+    this.navigateWhileHeld({ x: direction.x + dpad.x, y: direction.y + dpad.y }, delta);
+  }
+
+  private navigateWhileHeld(direction: Vec, delta: number): void {
+    const next = { x: Math.sign(direction.x), y: Math.sign(direction.y) };
+    if (next.x === 0 && next.y === 0) {
+      this.navigationDirection = next;
+      this.navigationRepeatMs = 0;
+      return;
+    }
+    if (this.mode === 'result') this.idleMs = RESULT_MS;
+    if (this.mode === 'tag') this.idleMs = TAG_MS;
+    const changed = next.x !== this.navigationDirection.x || next.y !== this.navigationDirection.y;
+    this.navigationRepeatMs -= delta;
+    if (changed || this.navigationRepeatMs <= 0) {
+      this.focusInDirection(next);
+      this.navigationRepeatMs = changed ? 350 : 150;
+    }
+    this.navigationDirection = next;
+  }
+
+  private focusInDirection(direction: Vec): void {
+    const dialog = $<HTMLDialogElement>('operator');
+    const controls = dialog.open
+      ? Array.from(dialog.querySelectorAll<HTMLElement>('button, select'))
+      : [...Array.from(this.panel.querySelectorAll<HTMLElement>('button')), $('mute'), $('logo')];
+    const available = controls.filter(
+      (control) => control.getClientRects().length > 0 && !(control instanceof HTMLButtonElement && control.disabled),
+    );
+    if (available.length === 0) return;
+    const current = available.indexOf(document.activeElement as HTMLElement);
+    if (current < 0) {
+      available[0]!.focus();
+      return;
+    }
+    const from = available[current]!.getBoundingClientRect();
+    const origin = { x: from.left + from.width / 2, y: from.top + from.height / 2 };
+    let best: HTMLElement | null = null;
+    let bestScore = Infinity;
+    for (const candidate of available) {
+      if (candidate === available[current]) continue;
+      const rect = candidate.getBoundingClientRect();
+      const dx = rect.left + rect.width / 2 - origin.x;
+      const dy = rect.top + rect.height / 2 - origin.y;
+      const forward = dx * direction.x + dy * direction.y;
+      if (forward <= 0) continue;
+      const across = Math.abs(dx * direction.y - dy * direction.x);
+      const score = forward + across * 1.5;
+      if (score < bestScore) {
+        best = candidate;
+        bestScore = score;
+      }
+    }
+    if (best) best.focus();
+    else {
+      const wrap = available.reduce((farthest, candidate) => {
+        const rect = candidate.getBoundingClientRect();
+        const currentRect = farthest.getBoundingClientRect();
+        const projection = (rect.left + rect.width / 2) * direction.x + (rect.top + rect.height / 2) * direction.y;
+        const farthestProjection =
+          (currentRect.left + currentRect.width / 2) * direction.x +
+          (currentRect.top + currentRect.height / 2) * direction.y;
+        return projection < farthestProjection ? candidate : farthest;
+      }, available[0]!);
+      wrap.focus();
+    }
+  }
+
+  private activateFocusedControl(): void {
+    const active = document.activeElement;
+    if (active instanceof HTMLButtonElement && !active.disabled) {
+      active.click();
+      return;
+    }
+    if (active instanceof HTMLSelectElement) return;
+    if (this.mode === 'play') {
+      this.placeCursor();
+      return;
+    }
+    const first = this.panel.querySelector<HTMLButtonElement>('button:not(:disabled)');
+    if (first) {
+      first.focus();
+      first.click();
+    }
+  }
+
+  private placeCursor(): void {
+    if (this.mode === 'play' && this.session.phase === 'answer' && this.cursorVisible) {
+      this.session.tap(this.cursor.position);
+    }
   }
 
   private moveGhost(ms: number): void {
@@ -281,6 +422,9 @@ export class App {
       const at = this.renderer.toMap(event.clientX, event.clientY, this.session.swapped);
       if (at) this.session.tap(at);
     });
+    addEventListener('pointermove', () => {
+      this.cursorVisible = false;
+    });
     addEventListener('contextmenu', (event) => event.preventDefault());
     addEventListener('pointerdown', () => {
       if (this.mode === 'result') this.idleMs = RESULT_MS;
@@ -288,13 +432,35 @@ export class App {
     });
     addEventListener('keydown', (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey || $<HTMLDialogElement>('operator').open) return;
+      if (event.key.startsWith('Arrow')) {
+        this.heldKeys.add(event.key);
+        if (this.mode === 'play') this.cursorVisible = true;
+        if (this.mode === 'result') this.idleMs = RESULT_MS;
+        if (this.mode === 'tag') this.idleMs = TAG_MS;
+        event.preventDefault();
+        return;
+      }
+      if (event.key === 'Escape' && this.mode === 'play') {
+        this.leave();
+        return;
+      }
       if (this.mode === 'tag') {
         this.idleMs = TAG_MS;
         // Enter on a focused button is already a click.
         const onButton = event.key === 'Enter' && document.activeElement instanceof HTMLButtonElement;
         if (!onButton && this.tag?.key(event.key)) event.preventDefault();
-      } else if (event.key === 'Escape' && this.mode === 'play') this.leave();
+        return;
+      }
+      if (event.key === ' ' || event.key === 'Enter') {
+        const active = document.activeElement;
+        if (active instanceof HTMLButtonElement || active instanceof HTMLSelectElement) return;
+        event.preventDefault();
+        if (this.mode === 'play') this.placeCursor();
+        else this.panel.querySelector<HTMLButtonElement>('button:not(:disabled)')?.click();
+      }
     });
+    addEventListener('keyup', (event) => this.heldKeys.delete(event.key));
+    addEventListener('blur', () => this.heldKeys.clear());
     addEventListener('resize', () => this.layout());
     addEventListener('error', (event) => this.recover(event.error ?? event.message));
     addEventListener('unhandledrejection', (event) => this.recover(event.reason));
@@ -308,6 +474,9 @@ export class App {
     });
 
     const logo = $('logo');
+    logo.addEventListener('click', (event) => {
+      if (event.detail === 0) this.openOperator();
+    });
     let hold = 0;
     const release = () => clearTimeout(hold);
     logo.addEventListener('pointerdown', () => {
