@@ -1,0 +1,28 @@
+{
+  "name": "last-ping",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "A 75-second map awareness game for event booths.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build && node scripts/single-file.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "balance": "vite-node scripts/balance.ts",
+    "soak": "node scripts/soak.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@types/node": "^26.6.12",
+    "playwright-core": "^1.66.1",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.6",
+    "vite-node": "^6.0.0",
+    "vitest": "^5.1.2"
+  }
+}

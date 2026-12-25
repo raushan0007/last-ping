@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Last Ping is a 75-second map awareness game for event booths. Red blips flash. Tap where you last saw them." />
+    <meta name="theme-color" content="#8ccbf2" />
+    <title>Last Ping</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+  </head>
+  <body data-mode="attract">
+    <canvas id="view" aria-label="Game map"></canvas>
+
+    <main id="app">
+      <header class="brand">
+        <button id="logo" class="logo" type="button" aria-label="Last Ping. Hold for the operator panel">
+          <span class="blip" aria-hidden="true"></span><span>Last Ping</span>
+        </button>
+        <button id="mute" class="quiet" type="button" aria-pressed="false">Sound on</button>
+      </header>
+
+      <section id="panel" class="panel" aria-live="polite"></section>
+
+      <div id="stage" class="stage"><p id="prompt" class="prompt" role="status"></p></div>
+    </main>
+
+    <dialog id="operator" class="operator"></dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

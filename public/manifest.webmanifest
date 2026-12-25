@@ -1,0 +1,10 @@
+{
+  "name": "Last Ping",
+  "short_name": "Last Ping",
+  "description": "A 75-second map awareness game for event booths.",
+  "start_url": "./",
+  "display": "fullscreen",
+  "background_color": "#8ccbf2",
+  "theme_color": "#8ccbf2",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
