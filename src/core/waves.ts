@@ -16,6 +16,8 @@ export interface WaveSpec {
   readonly swap: boolean;
 }
 
+export type Difficulty = 'normal' | 'hard';
+
 const wave = (
   title: string,
   enemies: number,
@@ -39,6 +41,22 @@ export const WAVE_PLAN: readonly WaveSpec[] = [
   wave('Blink', 2, 0, 450, 900),
   wave('Swap again', 2, 0, 1200, 1700, { swap: true }),
   wave('Full push', 4, 2, 1700, 1000),
+];
+
+/** Hard mode raises the crowd and pace while keeping every answer distinct and visible. */
+export const HARD_WAVE_PLAN: readonly WaveSpec[] = [
+  wave('Warm-up crowd', 2, 1, 900, 650, { moving: true }),
+  wave('Quick look', 2, 1, 650, 700, { moving: true }),
+  wave('Three reds', 3, 1, 800, 750, { moving: true }),
+  wave('Busy crossing', 3, 2, 700, 750, { moving: true }),
+  wave('Side swap', 2, 1, 650, 1200, { moving: true, swap: true }),
+  wave('Four reds', 4, 2, 700, 800, { moving: true }),
+  wave('Moving crowd', 4, 2, 600, 800, { moving: true }),
+  wave('Rotate', 3, 2, 600, 1200, { moving: true, swap: true }),
+  wave('Five reds', 5, 2, 650, 850, { moving: true }),
+  wave('Blinking crowd', 4, 3, 400, 850, { moving: true }),
+  wave('Swap again', 4, 2, 600, 1200, { moving: true, swap: true }),
+  wave('Full push', 5, 3, 700, 850, { moving: true, swap: true }),
 ];
 
 export interface Blip {

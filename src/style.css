@@ -158,6 +158,26 @@ button:focus-visible {
   font-size: 1.35rem;
 }
 
+.difficulty-choice {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.difficulty {
+  min-width: 6rem;
+  min-height: 44px;
+  padding: 0.45rem 1rem;
+  border: 2px solid rgb(16 36 62 / 0.3);
+  border-radius: 0.6em;
+  background: rgb(255 255 255 / 0.72);
+  font-weight: 800;
+}
+
+.difficulty.selected {
+  border-color: var(--ink);
+  background: var(--gold);
+}
+
 .primary,
 .secondary {
   font-weight: 800;

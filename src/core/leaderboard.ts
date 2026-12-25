@@ -1,3 +1,5 @@
+import type { Difficulty } from './waves';
+
 export interface Entry {
   readonly name: string;
   readonly score: number;
@@ -10,7 +12,11 @@ export interface Store {
   setItem(key: string, value: string): void;
 }
 
-const KEY = 'last-ping.board.v1';
+const BOARD_KEYS: Record<Difficulty, string> = {
+  normal: 'last-ping.board.v1',
+  hard: 'last-ping.board.hard.v1',
+} as const;
+export type BoardMode = keyof typeof BOARD_KEYS;
 /** Enough for a very busy week, small enough for any browser's storage. */
 const MAX_SCORES = 5000;
 const BOARD_SIZE = 10;
@@ -40,8 +46,10 @@ function dayOf(date: Date): string {
  */
 export class Leaderboard {
   private entries: Entry[];
+  private readonly key: string;
 
-  constructor(private readonly store: Store) {
+  constructor(private readonly store: Store, mode: BoardMode = 'normal') {
+    this.key = BOARD_KEYS[mode];
     this.entries = this.load();
   }
 
@@ -102,7 +110,7 @@ export class Leaderboard {
 
   private load(): Entry[] {
     try {
-      const data: unknown = JSON.parse(this.store.getItem(KEY) ?? '[]');
+      const data: unknown = JSON.parse(this.store.getItem(this.key) ?? '[]');
       if (!Array.isArray(data)) return [];
       return data.filter(
         (e): e is Entry =>
@@ -116,7 +124,7 @@ export class Leaderboard {
 
   private save(): void {
     try {
-      this.store.setItem(KEY, JSON.stringify(this.entries));
+      this.store.setItem(this.key, JSON.stringify(this.entries));
     } catch {
       // Storage can be full or blocked. The game goes on with the scores in memory.
     }

@@ -4,7 +4,7 @@ import { skydock } from '../src/core/maps/skydock';
 import { createRng } from '../src/core/rng';
 import { MISS } from '../src/core/scoring';
 import { maxGameMs, Session, type SessionEvent } from '../src/core/session';
-import { WAVE_PLAN } from '../src/core/waves';
+import { HARD_WAVE_PLAN, WAVE_PLAN } from '../src/core/waves';
 import { runTo } from './helpers';
 
 describe('Session', () => {
@@ -15,6 +15,12 @@ describe('Session', () => {
     expect(session.phase).toBe('done');
     expect(session.score).toBe(0);
     expect(session.idleWaves).toBe(WAVE_PLAN.length);
+  });
+
+  it('keeps the longest hard game under two minutes', () => {
+    expect(maxGameMs(HARD_WAVE_PLAN)).toBeLessThan(120_000);
+    const session = new Session(skydock, 12, () => {}, HARD_WAVE_PLAN);
+    expect(session.waves).toHaveLength(HARD_WAVE_PLAN.length);
   });
 
   it('gives the same game for the same seed', () => {

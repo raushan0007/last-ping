@@ -9,6 +9,7 @@ import type { GameMap } from '../core/map';
 import { createRng, hashSeed } from '../core/rng';
 import { accuracy } from '../core/scoring';
 import { Session, type SessionEvent } from '../core/session';
+import { HARD_WAVE_PLAN, WAVE_PLAN, type Difficulty } from '../core/waves';
 import { Sound } from './audio';
 import { openOperator } from './operator';
 import {
@@ -47,6 +48,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 export class App {
   readonly health = new Health(Date.now());
   readonly board: Leaderboard;
+  private readonly hardBoard: Leaderboard;
+  private difficulty: Difficulty = 'normal';
   mode: Mode = 'attract';
   session: Session;
   private duel: Duel | null = null;
@@ -75,6 +78,7 @@ export class App {
 
   constructor(private readonly options: AppOptions) {
     this.board = new Leaderboard(safeStorage());
+    this.hardBoard = new Leaderboard(safeStorage(), 'hard');
     this.renderer = new Renderer($<HTMLCanvasElement>('view'), options.map);
     this.session = this.newSession();
     this.listen();
@@ -86,13 +90,27 @@ export class App {
 
   // Modes
 
-  showAttract(): void {
+  showAttract(resetDifficulty = false): void {
+    if (resetDifficulty) this.difficulty = 'normal';
     this.duel = null;
     this.setMode('attract');
     this.session = this.newSession();
     this.bot = new Bot(this.session, SKILLS.expert, createRng(Date.now()));
     this.ghost = { x: 50, y: 50 };
-    this.panel.replaceChildren(...attractPanel(this.board.top(new Date()), () => this.start(), () => this.startDuel()));
+    const now = new Date();
+    this.panel.replaceChildren(
+      ...attractPanel(
+        this.board.top(now),
+        this.hardBoard.top(now),
+        this.difficulty,
+        (difficulty) => {
+          this.difficulty = difficulty;
+          this.showAttract();
+        },
+        () => this.start(),
+        () => this.startDuel(),
+      ),
+    );
     this.layout();
   }
 
@@ -101,8 +119,8 @@ export class App {
     this.sound.unlock();
     this.setMode('play');
     this.cursor = createCursor({ x: 50, y: 50 });
-    this.session = this.newSession();
-    this.play = playPanel(() => this.leave());
+    this.session = this.newSession(undefined, this.selectedPlan());
+    this.play = playPanel(() => this.leave(), undefined, this.selectedPlan());
     this.panel.replaceChildren(...this.play.nodes);
     this.layout();
   }
@@ -118,16 +136,16 @@ export class App {
     this.sound.unlock();
     this.setMode('play');
     this.cursor = createCursor({ x: 50, y: 50 });
-    this.session = this.newSession(duel.seed);
-    this.play = playPanel(() => this.leave(), duel.currentPlayer);
+    this.session = this.newSession(duel.seed, WAVE_PLAN);
+    this.play = playPanel(() => this.leave(), duel.currentPlayer, WAVE_PLAN);
     this.panel.replaceChildren(...this.play.nodes);
     this.layout();
   }
 
-  private leave(): void {
+  private leave(resetDifficulty = false): void {
     this.health.abandoned++;
     this.duel?.abandon();
-    this.showAttract();
+    this.showAttract(resetDifficulty);
   }
 
   private finish(): void {
@@ -142,8 +160,9 @@ export class App {
       return;
     }
     const now = new Date();
-    const onBoard = this.board.makesBoard(session.score, now);
-    this.entry = this.board.add('', session.score, now);
+    const board = this.difficulty === 'hard' ? this.hardBoard : this.board;
+    const onBoard = board.makesBoard(session.score, now);
+    this.entry = board.add('', session.score, now);
     if (onBoard) this.showTag();
     else this.showResult();
   }
@@ -171,7 +190,7 @@ export class App {
       this.session.score,
       isAllowedTag,
       (name) => {
-        if (this.entry) this.entry = this.board.sign(this.entry, name);
+        if (this.entry) this.entry = (this.difficulty === 'hard' ? this.hardBoard : this.board).sign(this.entry, name);
         this.showResult();
       },
       () => this.showResult(),
@@ -188,10 +207,11 @@ export class App {
       ...resultPanel(
         this.session.score,
         this.review!,
-        this.board.rank(this.session.score, now),
-        this.board.top(now),
+        (this.difficulty === 'hard' ? this.hardBoard : this.board).rank(this.session.score, now),
+        (this.difficulty === 'hard' ? this.hardBoard : this.board).top(now),
         this.entry,
         { onAgain: () => this.start(), onHome: () => this.showAttract() },
+        this.difficulty,
       ),
     );
     this.layout();
@@ -214,10 +234,14 @@ export class App {
     }
   }
 
-  private newSession(seed?: number): Session {
+  private newSession(seed?: number, plan: typeof WAVE_PLAN = this.selectedPlan()): Session {
     const { eventSeed, map } = this.options;
     const sessionSeed = seed ?? (eventSeed ? hashSeed(eventSeed) : Math.floor(Math.random() * 2 ** 32));
-    return new Session(map, sessionSeed, (event) => this.onEvent(event));
+    return new Session(map, sessionSeed, (event) => this.onEvent(event), plan);
+  }
+
+  private selectedPlan(): typeof WAVE_PLAN {
+    return this.difficulty === 'hard' ? HARD_WAVE_PLAN : WAVE_PLAN;
   }
 
   private nextSeed(): number {
@@ -281,18 +305,18 @@ export class App {
       session.update(ms);
       this.playPings();
       if (session.phase === 'done') this.finish();
-      else if (session.idleWaves >= IDLE_WAVES_LIMIT && session.phase === 'intro') this.leave();
+      else if (session.idleWaves >= IDLE_WAVES_LIMIT && session.phase === 'intro') this.leave(true);
       return;
     }
     if (this.mode === 'handoff') {
       this.idleMs -= ms;
-      if (this.idleMs <= 0) this.leave();
+      if (this.idleMs <= 0) this.leave(true);
       return;
     }
     this.idleMs -= ms;
     if (this.idleMs <= 0) {
       if (this.mode === 'tag') this.showResult();
-      else this.showAttract();
+      else this.showAttract(true);
     }
   }
 
@@ -561,7 +585,7 @@ export class App {
 
   private openOperator(): void {
     if (this.mode !== 'attract') this.showAttract();
-    openOperator($<HTMLDialogElement>('operator'), this.health, this.board, this.options.map);
+    openOperator($<HTMLDialogElement>('operator'), this.health, this.board, this.hardBoard, this.options.map);
   }
 
   /** Any surprise ends in a fresh start screen, not a frozen booth. Scores are already saved. */
@@ -569,7 +593,7 @@ export class App {
     this.health.recover(error);
     console.error('Last Ping recovered from', error);
     try {
-      this.showAttract();
+      this.showAttract(true);
     } catch {
       location.reload();
     }

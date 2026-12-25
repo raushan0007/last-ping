@@ -86,6 +86,32 @@ describe('Leaderboard', () => {
   });
 });
 
+describe('difficulty boards', () => {
+  it('keeps Hard scores separate and preserves existing Normal scores', () => {
+    const store = new MemoryStore();
+    store.setItem(
+      'last-ping.board.v1',
+      JSON.stringify([{ name: 'OLD', score: 1200, at: noon.toISOString() }]),
+    );
+    const normal = new Leaderboard(store);
+    const hard = new Leaderboard(store, 'hard');
+
+    hard.add('HIT', 1800, noon);
+
+    expect(normal.top(noon)).toMatchObject([{ name: 'OLD', score: 1200 }]);
+    expect(hard.top(noon)).toMatchObject([{ name: 'HIT', score: 1800 }]);
+    expect(store.getItem('last-ping.board.v1')).toContain('OLD');
+    expect(store.getItem('last-ping.board.hard.v1')).toContain('HIT');
+    expect(new Leaderboard(store).top(noon)).toMatchObject([{ name: 'OLD', score: 1200 }]);
+    expect(new Leaderboard(store, 'hard').top(noon)).toMatchObject([{ name: 'HIT', score: 1800 }]);
+
+    hard.clear();
+
+    expect(new Leaderboard(store, 'hard').size).toBe(0);
+    expect(new Leaderboard(store).top(noon)).toMatchObject([{ name: 'OLD', score: 1200 }]);
+  });
+});
+
 describe('Health', () => {
   it('reports frame time percentiles and ignores hidden time', () => {
     const health = new Health(0);

@@ -2,7 +2,7 @@ import type { Entry } from '../core/leaderboard';
 import type { DuelResult } from '../core/duel';
 import { rankTitle, type Insights } from '../core/insights';
 import type { Session } from '../core/session';
-import { WAVE_PLAN } from '../core/waves';
+import { WAVE_PLAN, type Difficulty, type WaveSpec } from '../core/waves';
 
 type Child = Node | string | null | false;
 
@@ -21,13 +21,45 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 
 export const number = new Intl.NumberFormat('en');
 
-export function attractPanel(top: readonly Entry[], onPlay: () => void, onDuel: () => void): HTMLElement[] {
+export function attractPanel(
+  normalTop: readonly Entry[],
+  hardTop: readonly Entry[],
+  difficulty: Difficulty,
+  onDifficulty: (difficulty: Difficulty) => void,
+  onPlay: () => void,
+  onDuel: () => void,
+): HTMLElement[] {
   return [
     el('h1', { className: 'wordmark' }, 'Last ', el('br'), 'Ping'),
     el('p', { className: 'lead' }, 'Red blips flash. Tap where you last saw them.'),
+    el(
+      'div',
+      { className: 'difficulty-choice', role: 'group', ariaLabel: 'Choose difficulty' },
+      el(
+        'button',
+        {
+          className: difficulty === 'normal' ? 'difficulty selected' : 'difficulty',
+          type: 'button',
+          ariaPressed: String(difficulty === 'normal'),
+          onclick: () => onDifficulty('normal'),
+        },
+        'Normal',
+      ),
+      el(
+        'button',
+        {
+          className: difficulty === 'hard' ? 'difficulty selected' : 'difficulty',
+          type: 'button',
+          ariaPressed: String(difficulty === 'hard'),
+          onclick: () => onDifficulty('hard'),
+        },
+        'Hard',
+      ),
+    ),
     el('button', { className: 'primary', id: 'play', type: 'button', onclick: onPlay }, 'Play'),
     el('button', { className: 'secondary', id: 'duel', type: 'button', onclick: onDuel }, 'Duel'),
-    top.length > 0 && boardList(top.slice(0, 5), null, 'Best today'),
+    normalTop.length > 0 && boardList(normalTop.slice(0, 5), null, 'Best today · Normal'),
+    hardTop.length > 0 && boardList(hardTop.slice(0, 5), null, 'Best today · Hard'),
   ].filter((node): node is HTMLElement => node !== false);
 }
 
@@ -36,10 +68,10 @@ export interface PlayPanel {
   update(session: Session): void;
 }
 
-export function playPanel(onQuit: () => void, player?: 1 | 2): PlayPanel {
+export function playPanel(onQuit: () => void, player?: 1 | 2, plan: readonly WaveSpec[] = WAVE_PLAN): PlayPanel {
   const score = el('strong', { className: 'score' }, '0');
   const streak = el('span', { className: 'streak' });
-  const pips = WAVE_PLAN.map(() => el('i'));
+  const pips = plan.map(() => el('i'));
   const track = el('div', { className: 'pips', role: 'img' }, ...pips);
   let shown = 0;
   return {
@@ -63,7 +95,7 @@ export function playPanel(onQuit: () => void, player?: 1 | 2): PlayPanel {
       }
       const text = session.streak >= 2 ? `${session.streak} clean in a row` : '';
       if (streak.textContent !== text) streak.textContent = text;
-      const label = `Wave ${session.waveIndex + 1} of ${WAVE_PLAN.length}`;
+      const label = `Wave ${session.waveIndex + 1} of ${session.waves.length}`;
       if (track.ariaLabel !== label) {
         track.ariaLabel = label;
         pips.forEach((pip, i) => {
@@ -125,13 +157,14 @@ export function resultPanel(
   board: readonly Entry[],
   own: Entry | null,
   actions: ResultActions,
+  difficulty: Difficulty = 'normal',
 ): HTMLElement[] {
   const toughest = insights.zones[0];
   return [
     el(
       'div',
       { className: 'scorebox' },
-      el('span', { className: 'label' }, rankTitle(score)),
+      el('span', { className: 'label' }, difficulty === 'hard' ? `Hard · ${rankTitle(score)}` : rankTitle(score)),
       el('strong', { className: 'score big' }, number.format(score)),
       el('span', { className: 'streak' }, rank.players > 1 ? `Number ${rank.place} of ${rank.players} today` : 'First game today'),
     ),
@@ -149,7 +182,9 @@ export function resultPanel(
       el('button', { className: 'primary', type: 'button', id: 'again', onclick: actions.onAgain }, 'Play again'),
       el('button', { className: 'secondary', type: 'button', id: 'home', onclick: actions.onHome }, 'Next player'),
     ),
-    ...(board.length > 0 && own?.name ? [boardList(board.slice(0, 5), own, 'Best today')] : []),
+    ...(board.length > 0 && own?.name
+      ? [boardList(board.slice(0, 5), own, difficulty === 'hard' ? 'Best today · Hard' : 'Best today')]
+      : []),
   ];
 }
 

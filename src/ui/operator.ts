@@ -6,7 +6,13 @@ import { el } from './panel';
 import { saveMapChoice } from './mapPreference';
 
 /** Behind a long press on the logo: booth numbers, score export and a guarded reset. */
-export function openOperator(dialog: HTMLDialogElement, health: Health, board: Leaderboard, selectedMap: GameMap): void {
+export function openOperator(
+  dialog: HTMLDialogElement,
+  health: Health,
+  board: Leaderboard,
+  hardBoard: Leaderboard,
+  selectedMap: GameMap,
+): void {
   const row = (name: string, value: string) => el('div', {}, el('dt', {}, name), el('dd', {}, value));
   const now = Date.now();
   let armed = false;
@@ -15,10 +21,11 @@ export function openOperator(dialog: HTMLDialogElement, health: Health, board: L
   clear.onclick = () => {
     if (!armed) {
       armed = true;
-      clear.textContent = `Press again to delete ${board.size} scores`;
+      clear.textContent = `Press again to delete ${board.size + hardBoard.size} scores`;
       return;
     }
     board.clear();
+    hardBoard.clear();
     armed = false;
     clear.textContent = 'Scores cleared';
   };
@@ -47,14 +54,16 @@ export function openOperator(dialog: HTMLDialogElement, health: Health, board: L
       row('Games left early', String(health.abandoned)),
       row('Frame time, 95% under', `${health.percentile(0.95)} ms`),
       row('Errors recovered', health.recovered ? `${health.recovered} (${health.lastError})` : '0'),
-      row('Scores stored', String(board.size)),
+      row('Normal scores stored', String(board.size)),
+      row('Hard scores stored', String(hardBoard.size)),
     ),
     el(
       'div',
       { className: 'actions' },
       el('button', { className: 'primary', type: 'button', onclick: () => dialog.close() }, 'Back to game'),
       el('button', { className: 'secondary', type: 'button', onclick: toggleFullscreen }, 'Full screen'),
-      el('button', { className: 'secondary', type: 'button', onclick: () => download(board.toCsv()) }, 'Save scores as CSV'),
+      el('button', { className: 'secondary', type: 'button', onclick: () => download(board.toCsv(), 'normal') }, 'Save Normal scores as CSV'),
+      el('button', { className: 'secondary', type: 'button', onclick: () => download(hardBoard.toCsv(), 'hard') }, 'Save Hard scores as CSV'),
       clear,
     ),
   );
@@ -68,8 +77,8 @@ function toggleFullscreen(): void {
   change.catch(() => {}); // Some browsers refuse. The game works in a window too.
 }
 
-function download(csv: string): void {
+function download(csv: string, difficulty: 'normal' | 'hard'): void {
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-  el('a', { href: url, download: 'last-ping-scores.csv' }).click();
+  el('a', { href: url, download: `last-ping-${difficulty}-scores.csv` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
