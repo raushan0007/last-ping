@@ -15,7 +15,7 @@ A glance at a minimap has three parts, and each became a phase of a wave:
 
 | In a match | In the game |
 |---|---|
-| A short look while something else needs you | Reds flash for 0.45 to 1.7 seconds |
+| A short look while something else needs you | Reds flash for 0.4 to 1.7 seconds |
 | Attention goes back to the fight | Clouds cover the map and wipe the after-image |
 | "Last seen at Depot" | Tap where each red was last |
 
@@ -25,7 +25,7 @@ explanation.
 
 ## Decisions
 
-- **Same twelve waves for everyone, new positions each game.** Adaptive difficulty would make scores
+- **Same twelve waves for everyone on a board, new positions each game.** Adaptive difficulty would make scores
   on one board unfair. Fixed positions could be learned from the queue.
 - **Accuracy over speed.** Speed is worth at most a sixth of a tap, so guessing fast never wins.
 - **Tap order does not matter.** The game pairs taps and reds by the smallest total distance.
@@ -37,7 +37,7 @@ explanation.
 
 ## Evidence
 
-- 39 unit tests, including 300 generated games per map for fair spacing and reachable paths
+- 62 unit tests, including 300 generated games per map for fair spacing and reachable paths
 - Balance report with simulated players of three skill levels
 - Endurance test in a real browser with memory, page size, frame time and walk-away players
 - Layout checked at 390 x 844, 844 x 390, 1024 x 768, 1600 x 900 and 1080 x 1920
