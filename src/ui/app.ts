@@ -1,5 +1,6 @@
 import { Bot, SKILLS } from '../core/bot';
 import { createCursor, moveCursor, type Cursor } from '../core/cursor';
+import { Duel, type DuelResult } from '../core/duel';
 import type { Vec } from '../core/geometry';
 import { Health } from '../core/health';
 import { analyse, type Insights } from '../core/insights';
@@ -10,10 +11,20 @@ import { accuracy } from '../core/scoring';
 import { Session, type SessionEvent } from '../core/session';
 import { Sound } from './audio';
 import { openOperator } from './operator';
-import { attractPanel, number, playPanel, resultPanel, tagPanel, type PlayPanel, type TagPanel } from './panel';
+import {
+  attractPanel,
+  duelHandoffPanel,
+  duelResultPanel,
+  number,
+  playPanel,
+  resultPanel,
+  tagPanel,
+  type PlayPanel,
+  type TagPanel,
+} from './panel';
 import { Renderer } from './renderer';
 
-type Mode = 'attract' | 'play' | 'tag' | 'result';
+type Mode = 'attract' | 'play' | 'tag' | 'result' | 'handoff';
 
 export interface AppOptions {
   readonly map: GameMap;
@@ -26,16 +37,19 @@ export interface AppOptions {
 const IDLE_WAVES_LIMIT = 3;
 const RESULT_MS = 30_000;
 const TAG_MS = 45_000;
+const DUEL_HANDOFF_MS = 15_000;
+const DUEL_SPEED = 1.35; // Two full turns and the handoff fit under three minutes.
 const HOLD_LOGO_MS = 1500;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/** Ties the game rules to the screen: one loop, four modes, and a safe way back to the start. */
+/** Ties the game rules to the screen: one loop, clear modes, and a safe way back to the start. */
 export class App {
   readonly health = new Health(Date.now());
   readonly board: Leaderboard;
   mode: Mode = 'attract';
   session: Session;
+  private duel: Duel | null = null;
   private readonly renderer: Renderer;
   private readonly sound = new Sound();
   private readonly panel = $('panel');
@@ -73,15 +87,17 @@ export class App {
   // Modes
 
   showAttract(): void {
+    this.duel = null;
     this.setMode('attract');
     this.session = this.newSession();
     this.bot = new Bot(this.session, SKILLS.expert, createRng(Date.now()));
     this.ghost = { x: 50, y: 50 };
-    this.panel.replaceChildren(...attractPanel(this.board.top(new Date()), () => this.start()));
+    this.panel.replaceChildren(...attractPanel(this.board.top(new Date()), () => this.start(), () => this.startDuel()));
     this.layout();
   }
 
   start(): void {
+    this.duel = null;
     this.sound.unlock();
     this.setMode('play');
     this.cursor = createCursor({ x: 50, y: 50 });
@@ -91,21 +107,61 @@ export class App {
     this.layout();
   }
 
+  private startDuel(): void {
+    this.duel = new Duel(this.nextSeed());
+    this.startDuelTurn();
+  }
+
+  private startDuelTurn(): void {
+    const duel = this.duel;
+    if (!duel || duel.currentPlayer === null) return this.showAttract();
+    this.sound.unlock();
+    this.setMode('play');
+    this.cursor = createCursor({ x: 50, y: 50 });
+    this.session = this.newSession(duel.seed);
+    this.play = playPanel(() => this.leave(), duel.currentPlayer);
+    this.panel.replaceChildren(...this.play.nodes);
+    this.layout();
+  }
+
   private leave(): void {
     this.health.abandoned++;
+    this.duel?.abandon();
     this.showAttract();
   }
 
   private finish(): void {
     const { session } = this;
-    const now = new Date();
     this.health.games++;
     this.sound.finish();
+    this.review = analyse(this.options.map, session.hits);
+    if (this.duel) {
+      const result = this.duel.finish(session.score, this.review.averageMiss);
+      if (result) this.showDuelResult(result);
+      else this.showDuelHandoff();
+      return;
+    }
+    const now = new Date();
     const onBoard = this.board.makesBoard(session.score, now);
     this.entry = this.board.add('', session.score, now);
-    this.review = analyse(this.options.map, session.hits);
     if (onBoard) this.showTag();
     else this.showResult();
+  }
+
+  private showDuelHandoff(): void {
+    this.setMode('handoff');
+    this.idleMs = DUEL_HANDOFF_MS;
+    this.panel.replaceChildren(...duelHandoffPanel(() => this.startDuelTurn(), () => this.leave()));
+    this.layout();
+  }
+
+  private showDuelResult(result: DuelResult): void {
+    this.setMode('result');
+    this.idleMs = RESULT_MS;
+    this.panel.replaceChildren(
+      ...duelResultPanel(result, { onAgain: () => this.startDuel(), onHome: () => this.showAttract() }),
+    );
+    this.layout();
   }
 
   private showTag(): void {
@@ -158,10 +214,15 @@ export class App {
     }
   }
 
-  private newSession(): Session {
+  private newSession(seed?: number): Session {
     const { eventSeed, map } = this.options;
-    const seed = eventSeed ? hashSeed(eventSeed) : Math.floor(Math.random() * 2 ** 32);
-    return new Session(map, seed, (event) => this.onEvent(event));
+    const sessionSeed = seed ?? (eventSeed ? hashSeed(eventSeed) : Math.floor(Math.random() * 2 ** 32));
+    return new Session(map, sessionSeed, (event) => this.onEvent(event));
+  }
+
+  private nextSeed(): number {
+    const { eventSeed } = this.options;
+    return eventSeed ? hashSeed(eventSeed) : Math.floor(Math.random() * 2 ** 32);
   }
 
   private onEvent(event: SessionEvent): void {
@@ -193,7 +254,8 @@ export class App {
   private step(delta: number): void {
     this.updateControls(delta);
     // Fast-forward in small steps, so that a fast test plays the same rules.
-    for (let left = delta * this.options.speed; left > 0; left -= 50) this.advance(Math.min(50, left));
+    const speed = this.options.speed * (this.duel ? DUEL_SPEED : 1);
+    for (let left = delta * speed; left > 0; left -= 50) this.advance(Math.min(50, left));
     this.gameTime += delta;
     this.play?.update(this.session);
     this.updatePrompt();
@@ -220,6 +282,11 @@ export class App {
       this.playPings();
       if (session.phase === 'done') this.finish();
       else if (session.idleWaves >= IDLE_WAVES_LIMIT && session.phase === 'intro') this.leave();
+      return;
+    }
+    if (this.mode === 'handoff') {
+      this.idleMs -= ms;
+      if (this.idleMs <= 0) this.leave();
       return;
     }
     this.idleMs -= ms;
@@ -261,6 +328,7 @@ export class App {
     if (south && !this.previousSouth) {
       if (this.mode === 'result') this.idleMs = RESULT_MS;
       if (this.mode === 'tag') this.idleMs = TAG_MS;
+      if (this.mode === 'handoff') this.idleMs = DUEL_HANDOFF_MS;
       this.activateFocusedControl();
     }
     this.previousSouth = south;
@@ -283,6 +351,7 @@ export class App {
     }
     if (this.mode === 'result') this.idleMs = RESULT_MS;
     if (this.mode === 'tag') this.idleMs = TAG_MS;
+    if (this.mode === 'handoff') this.idleMs = DUEL_HANDOFF_MS;
     const changed = next.x !== this.navigationDirection.x || next.y !== this.navigationDirection.y;
     this.navigationRepeatMs -= delta;
     if (changed || this.navigationRepeatMs <= 0) {
@@ -429,6 +498,7 @@ export class App {
     addEventListener('pointerdown', () => {
       if (this.mode === 'result') this.idleMs = RESULT_MS;
       if (this.mode === 'tag') this.idleMs = TAG_MS;
+      if (this.mode === 'handoff') this.idleMs = DUEL_HANDOFF_MS;
     });
     addEventListener('keydown', (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey || $<HTMLDialogElement>('operator').open) return;
@@ -437,10 +507,11 @@ export class App {
         if (this.mode === 'play') this.cursorVisible = true;
         if (this.mode === 'result') this.idleMs = RESULT_MS;
         if (this.mode === 'tag') this.idleMs = TAG_MS;
+        if (this.mode === 'handoff') this.idleMs = DUEL_HANDOFF_MS;
         event.preventDefault();
         return;
       }
-      if (event.key === 'Escape' && this.mode === 'play') {
+      if (event.key === 'Escape' && (this.mode === 'play' || this.mode === 'handoff')) {
         this.leave();
         return;
       }

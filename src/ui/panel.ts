@@ -1,4 +1,5 @@
 import type { Entry } from '../core/leaderboard';
+import type { DuelResult } from '../core/duel';
 import { rankTitle, type Insights } from '../core/insights';
 import type { Session } from '../core/session';
 import { WAVE_PLAN } from '../core/waves';
@@ -20,11 +21,12 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 
 export const number = new Intl.NumberFormat('en');
 
-export function attractPanel(top: readonly Entry[], onPlay: () => void): HTMLElement[] {
+export function attractPanel(top: readonly Entry[], onPlay: () => void, onDuel: () => void): HTMLElement[] {
   return [
     el('h1', { className: 'wordmark' }, 'Last ', el('br'), 'Ping'),
     el('p', { className: 'lead' }, 'Red blips flash. Tap where you last saw them.'),
     el('button', { className: 'primary', id: 'play', type: 'button', onclick: onPlay }, 'Play'),
+    el('button', { className: 'secondary', id: 'duel', type: 'button', onclick: onDuel }, 'Duel'),
     top.length > 0 && boardList(top.slice(0, 5), null, 'Best today'),
   ].filter((node): node is HTMLElement => node !== false);
 }
@@ -34,7 +36,7 @@ export interface PlayPanel {
   update(session: Session): void;
 }
 
-export function playPanel(onQuit: () => void): PlayPanel {
+export function playPanel(onQuit: () => void, player?: 1 | 2): PlayPanel {
   const score = el('strong', { className: 'score' }, '0');
   const streak = el('span', { className: 'streak' });
   const pips = WAVE_PLAN.map(() => el('i'));
@@ -42,7 +44,7 @@ export function playPanel(onQuit: () => void): PlayPanel {
   let shown = 0;
   return {
     nodes: [
-      el('div', { className: 'scorebox' }, el('span', { className: 'label' }, 'Score'), score, streak),
+      el('div', { className: 'scorebox' }, el('span', { className: 'label' }, player ? `Player ${player}` : 'Score'), score, streak),
       track,
       el(
         'ul',
@@ -75,6 +77,45 @@ export function playPanel(onQuit: () => void): PlayPanel {
 export interface ResultActions {
   readonly onAgain: () => void;
   readonly onHome: () => void;
+}
+
+export interface DuelActions {
+  readonly onAgain: () => void;
+  readonly onHome: () => void;
+}
+
+export function duelHandoffPanel(onReady: () => void, onHome: () => void): HTMLElement[] {
+  return [
+    el('p', { className: 'lead' }, 'Now player two'),
+    el('button', { className: 'primary', id: 'duel-ready', type: 'button', onclick: onReady }, 'Start player two'),
+    el('button', { className: 'secondary', id: 'duel-home', type: 'button', onclick: onHome }, 'Back to start'),
+  ];
+}
+
+export function duelResultPanel(result: DuelResult, actions: DuelActions): HTMLElement[] {
+  const winner = result.winner === null ? 'Tie' : `Player ${result.winner} wins`;
+  return [
+    el(
+      'div',
+      { className: 'scorebox' },
+      el('span', { className: 'label' }, 'Duel complete'),
+      el('strong', { className: 'score big' }, winner),
+    ),
+    el(
+      'dl',
+      { className: 'stats duel-stats' },
+      stat('Player 1 score', number.format(result.playerOne.score)),
+      stat('Player 1 average miss', `${result.playerOne.averageMiss.toFixed(1)} m`),
+      stat('Player 2 score', number.format(result.playerTwo.score)),
+      stat('Player 2 average miss', `${result.playerTwo.averageMiss.toFixed(1)} m`),
+    ),
+    el(
+      'div',
+      { className: 'actions' },
+      el('button', { className: 'primary', type: 'button', id: 'duel-again', onclick: actions.onAgain }, 'Duel again'),
+      el('button', { className: 'secondary', type: 'button', id: 'duel-home', onclick: actions.onHome }, 'Back to start'),
+    ),
+  ];
 }
 
 export function resultPanel(
